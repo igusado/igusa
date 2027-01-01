@@ -1,0 +1,6 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026-2027 Igusado -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="12" fill="#0f9d2e"/>
+  <path d="M12 12h40v8H12zM12 28h28v8H12zM12 44h36v8H12z" fill="#fff"/>
+</svg>
