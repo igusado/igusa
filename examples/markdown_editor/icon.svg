@@ -1,0 +1,9 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026-2027 Igusado -->
+<!-- M と矢印の組み合わせは、Dustin Curtis の Markdown Mark (CC0) を参考にした。
+     https://github.com/dcurtis/markdown-mark -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="12" fill="#d3202a"/>
+  <path d="M8 48V16h8l6 10l6-10h8v32h-8V30l-6 10l-6-10v18z" fill="#fff"/>
+  <path d="M44 16h8v18h7L48 48L37 34h7z" fill="#fff"/>
+</svg>
