@@ -44,6 +44,7 @@ editor.show();
 - [ガイド](docs/guide.md): 設計の考え方、全体の構成、エディタとテキストバッファの種類、導入方法、使い方
 - [ファイル構成](docs/file-structure.md): フォルダとファイルの役割
 - [クラスの階層図](docs/class-hierarchy.md): クラスどうしの関係
+- [リリースノート](CHANGELOG.md): 版ごとの変更点
 - [AGENTS.md](AGENTS.md): このライブラリを使う coding agent 向けの説明 (英語)
 
 ## ライセンス

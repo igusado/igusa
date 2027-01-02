@@ -433,6 +433,28 @@ return true;
 文字コードは BOM → 正しい UTF-8 → Shift_JIS の順に判定します。ほかの文字コードは、`TextLoadOptions` の `encoding` で指定します。
 保存先の文字コードで表せない文字があると、`TextIoStatus::EncodeFailed` になります。
 
+バイト列を1文字ずつ調べるには、`TextEncoding` を使います。ファイルの中身をバイト単位で表示するときなどに使うもので、
+ふつうの読み書きには要りません。
+
+```cpp
+// #include <igusado/igusa/io/textencoding.h>
+
+const auto encoding = TextEncoding::find("Shift_JIS"); // 対応していなければ std::nullopt
+const auto range = encoding->encode(editor.buffer(), 0, editor.buffer().size());
+if (!range)
+    return false; // この文字コードで表せない文字がある
+
+int state = range->startState;
+for (std::size_t at = 0; at < range->bytes.size();) {
+    const TextEncoding::Character c = encoding->characterAt(range->bytes, at, state);
+    qInfo("%zu: %zu バイト %s", at, c.length, c.text.c_str());
+    at += c.length;
+}
+return true;
+```
+
+16進エディタでの使い方は、`examples/common/hexdocument.cpp` にあります。
+
 ### 編集と Undo
 
 位置は UTF-8 のバイト数で表します。行と桁 (0 から数え、桁もバイト数) からは `offsetAt()` で求めます。

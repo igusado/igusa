@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026-2027 Igusado
 cmake_minimum_required(VERSION 3.21)
-project(igusa VERSION 0.0.1 LANGUAGES CXX)
+project(igusa VERSION 0.0.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -43,6 +43,7 @@ add_library(igusa STATIC
     include/igusado/igusa/editor/texteditorengine.h
     include/igusado/igusa/io/itextio.h
     include/igusado/igusa/io/mappedfileio.h
+    include/igusado/igusa/io/textencoding.h
     include/igusado/igusa/io/textfileio.h
     include/igusado/igusa/layout/ilinemap.h
     include/igusado/igusa/layout/textmeasure.h
@@ -89,6 +90,7 @@ add_library(igusa STATIC
     src/igusa/io/mappedfileio.cpp
     src/igusa/io/textcodec.h
     src/igusa/io/textcodec.cpp
+    src/igusa/io/textencoding.cpp
     src/igusa/io/textfileio.cpp
     src/igusa/layout/linemaps.h
     src/igusa/layout/linemaps.cpp
@@ -185,8 +187,7 @@ add_library(editor_example_ui STATIC
     examples/styled_editor/styledwindow.h
     examples/styled_editor/styledwindow.cpp
 )
-# 16進エディタは、文字コードの変換に内部用のヘッダーも使う
-target_include_directories(editor_example_ui PUBLIC examples PRIVATE src/igusa)
+target_include_directories(editor_example_ui PUBLIC examples)
 target_link_libraries(editor_example_ui PUBLIC igusa Threads::Threads)
 
 # エディタごとの動作確認用のアプリ
