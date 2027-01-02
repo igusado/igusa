@@ -11,6 +11,7 @@
 
 #include <QCoreApplication>
 #include <QEnterEvent>
+#include <QFontDatabase>
 #include <QFontInfo>
 #include <QFontMetricsF>
 #include <QImage>
@@ -152,8 +153,13 @@ void testIncrementalWrap(Tester &t)
     CHECK(characters.rowCount() == 2 && characters.rowAt(1).start == 2);
 }
 
-// 1文字ずつの幅の合計が、まとめて描いたときの幅と合うこと。QtTextRenderer は、欧文とほかの文字の
-// 境目で区切って描く
+// QtTextRenderer がまとめて描く文字の種類 (欧文、記号、日本語など)。種類の境目で区切って描く
+int runKind(char32_t codepoint)
+{
+    return codepoint < 0x250 ? 0 : codepoint < 0x3000 ? 1 : 2;
+}
+
+// 1文字ずつの幅の合計が、まとめて描いたときの幅と合うこと
 void testAdvances(Tester &t)
 {
     for (const char *family : {"", "Consolas", "Arial", "Meiryo", "Yu Gothic UI"}) {
@@ -175,14 +181,14 @@ void testAdvances(Tester &t)
             const QFontMetricsF metrics(font);
             double whole = 0;
             std::size_t begin = 0;
-            bool latin = false;
+            int kind = 0;
             for (std::size_t at = 0; at < all.size();) {
                 const TextCluster cluster = nextCluster(all, at);
-                if (at > begin && (cluster.codepoint < 0x250) != latin) {
+                if (at > begin && runKind(cluster.codepoint) != kind) {
                     whole += metrics.horizontalAdvance(toQString(all.substr(begin, at - begin)));
                     begin = at;
                 }
-                latin = cluster.codepoint < 0x250;
+                kind = runKind(cluster.codepoint);
                 at += cluster.length;
             }
             whole += metrics.horizontalAdvance(toQString(all.substr(begin)));
@@ -213,14 +219,22 @@ void testAdvances(Tester &t)
     }
 }
 
-// 欧文と日本語の混ざった行でも、文字が測った位置に描かれること
+// 欧文・記号・日本語の混ざった行でも、文字が測った位置に描かれること。Noto などのフォントでは、
+// 日本語に続く「—」や引用符の幅が変わる
 void testDrawnPositions(Tester &t)
 {
-    for (const char *family : {"", "Consolas", "Arial", "Courier New"}) {
+    bool symbols = true;
+    for (const char *family : {"", "Consolas", "Arial", "Courier New", "Noto Sans JP",
+                               "Noto Serif JP", "Noto Sans CJK JP", "Source Han Sans HC"}) {
+        const QString name = QString::fromLatin1(family);
+        const bool optional = name.startsWith(QLatin1String("Noto"))
+            || name.startsWith(QLatin1String("Source"));
+        if (optional && !QFontDatabase::hasFamily(name))
+            continue;
         QtTextRenderer renderer;
         RenderOptions options = renderer.options();
         if (*family)
-            options.font = QFont(QString::fromLatin1(family), 11);
+            options.font = QFont(name, 11);
         options.showLineNumbers = false;
         options.textColor = Qt::black;
         options.backgroundColor = Qt::white;
@@ -250,6 +264,19 @@ void testDrawnPositions(Tester &t)
             }
             return -1;
         };
+        // 最後の文字は、直前の文字と続けて描かれるものにする。区切った後の文字では、ずれが分からない
+        const int kanji = right("口");
+        for (const std::string prefix : {"日—本——日…本", "日“本”日‘本’日"}) {
+            const double expected = kanji + RowMeasurer(renderer).width(prefix);
+            const int actual = right(prefix + "口");
+            if (std::abs(actual - expected) > 2) {
+                symbols = false;
+                t.result.log += std::string(family) + " \"" + prefix + "\": "
+                    + std::to_string(actual) + " / " + std::to_string(expected) + "\n";
+            }
+        }
+        if (optional)
+            continue;
         const int single = right("H");
         CHECK(single > 0);
         for (const std::string prefix : {"日 本 語 と 空 白 の 行 ", "第1章 2027年1月2日 の 記録 abc "}) {
@@ -263,6 +290,7 @@ void testDrawnPositions(Tester &t)
             CHECK(close);
         }
     }
+    CHECK(symbols);
 }
 
 int countPixels(const QImage &image, const QColor &color, const QRect &area)

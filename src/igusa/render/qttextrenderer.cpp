@@ -11,6 +11,21 @@
 
 namespace igusado::igusa {
 
+namespace {
+
+// まとめて描ける文字の種類。空白や数字、「—」や引用符などの記号は、日本語と続けて描くと、
+// 日本語用のフォントや字形になって幅が変わることがある。1文字ずつ測った幅と合うように区切る
+enum class RunKind { Latin, Symbol, Other };
+
+RunKind runKind(char32_t codepoint)
+{
+    if (codepoint < 0x250)
+        return RunKind::Latin;
+    return codepoint < 0x3000 ? RunKind::Symbol : RunKind::Other;
+}
+
+} // namespace
+
 QtTextRenderer::QtTextRenderer()
 {
     setDefaultOptions();
@@ -83,7 +98,7 @@ void QtTextRenderer::drawText(QPainter &painter, const std::vector<TextLayer> &l
         const TextItem *first = nullptr;
         const FontSet *fonts = nullptr;
         double endX = 0;
-        bool latin = false;
+        RunKind kind = RunKind::Latin;
         int clusters = 0;
         const auto flush = [&] {
             if (!run.isEmpty()) {
@@ -95,20 +110,18 @@ void QtTextRenderer::drawText(QPainter &painter, const std::vector<TextLayer> &l
             clusters = 0;
         };
         for (const TextItem &item : layer.items) {
-            // 空白や数字は、日本語などと続けて描くと、そのフォントで描かれて幅が変わることがある。
-            // 1文字ずつ測った幅と合うように、欧文とほかの文字の境目で区切る
-            const bool itemLatin = item.codepoint < 0x250;
+            const RunKind itemKind = runKind(item.codepoint);
             // 幅の誤差がたまらないように、長く続くときも区切る
             if (!run.isEmpty()
                 && (item.color != first->color || item.face != first->face
                     || item.scale != first->scale || item.baseline != first->baseline
-                    || itemLatin != latin || std::abs(item.x - endX) > 0.001
+                    || itemKind != kind || std::abs(item.x - endX) > 0.001
                     || clusters >= (fonts->sameWidth[item.face] ? 64 : 1))) {
                 flush();
             }
             if (run.isEmpty()) {
                 first = &item;
-                latin = itemLatin;
+                kind = itemKind;
                 fonts = &fontSet(item.scale);
             }
             run += displayText(item.cluster, item.codepoint);
