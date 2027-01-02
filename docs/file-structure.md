@@ -35,6 +35,7 @@ igusa/
 ├─ build_*.bat / .sh      ビルド (debug / release)
 ├─ clean_*.bat / .sh      ビルドしたものの削除 (debug / release)
 ├─ AGENTS.md              ライブラリを使う coding agent 向けの説明 (英語)
+├─ CHANGELOG.md           リリースノート
 ├─ README.md
 └─ LICENSE                MIT License
 ```
@@ -149,6 +150,7 @@ flowchart TD
 |---|---|
 | `itextio.h` | `ITextIo`: 読み込みと保存のインタフェース。形式と結果の型 |
 | `textfileio` | `TextFileIo`: ファイルの読み書き |
+| `textencoding` | `TextEncoding`: テキストを、指定した文字コードのバイト列として1文字ずつ扱う |
 | `mappedfileio` | `MappedFileLoad`・`MappedFileSave`: `MappedFileBuffer` 用の読み込みと保存 |
 | `textcodec` † | 文字コードと改行の判定、テキスト全体の変換。`TextEncoder`・`EncodedWriter` |
 | `charactercodec` † | `ICharacterCodec`: 断片ごとの文字コードの変換 |

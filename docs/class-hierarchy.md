@@ -97,6 +97,7 @@ classDiagram
     class ITextIo { <<interface>> }
     class ITextBuffer { <<interface>> }
     class ICharacterCodec { <<interface>> }
+    class TextEncoding { バイト列を1文字ずつ扱う }
     ITextIo <|.. TextFileIo
     ITextIo ..> ITextBuffer : 読み書きする
     MappedFileLoad ..> MappedFileBuffer : 読み込む
@@ -106,6 +107,9 @@ classDiagram
     EncodedWriter *-- TextEncoder : UTF-8の断片の変換
     EncodedWriter ..> ICharacterCodec
     TextEncoder ..> ICharacterCodec
+    TextEncoding ..> EncodedWriter : 範囲の変換
+    TextEncoding ..> TextEncoder
+    TextEncoding ..> ICharacterCodec
 ```
 
 ## 装飾と行の中のオブジェクト
@@ -242,7 +246,7 @@ classDiagram
 classDiagram
     class QAbstractScrollArea { <<Qt>> }
     class ITextReader { <<interface>> }
-    class ICharacterCodec { <<interface>> }
+    class TextEncoding { バイト列を1文字ずつ扱う }
     class HexView { 表示と入力 }
     class HexDocument { バイト列とUndo }
     QAbstractScrollArea <|-- HexView
@@ -250,7 +254,5 @@ classDiagram
     HexView *-- HexDocument
     EditorWindow ..> EditHistory : 書き戻す
     HexDocument ..> ITextReader : 取り込む
-    HexDocument ..> EncodedWriter : 断片をつなげる
-    HexDocument ..> TextEncoder : 入力した文字の変換
-    HexDocument ..> ICharacterCodec : 文字の区切り
+    HexDocument *-- TextEncoding : 文字の区切りと変換
 ```

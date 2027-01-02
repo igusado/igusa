@@ -3,6 +3,7 @@
 #pragma once
 
 #include <igusado/igusa/buffer/itextbuffer.h>
+#include <igusado/igusa/io/textencoding.h>
 
 #include <cstddef>
 #include <optional>
@@ -10,25 +11,15 @@
 #include <string_view>
 #include <vector>
 
-namespace igusado::igusa {
-class ICharacterCodec;
-}
-
 // 16進エディタで編集するバイト列。
 //
 // テキストバッファは文字として不正な内容を受け付けないので、バイト列の写しを編集し、
 // 終わったら textEdits() でテキストの編集に直して書き戻す。
-// 文字コードは、UTF-8 か characterCodec() が対応するもの
+// 文字コードは、TextEncoding が対応するもの
 class HexDocument
 {
 public:
-    // 先頭のバイトから始まる1文字
-    struct Character
-    {
-        std::size_t length = 1; // バイト数。不正なら読み飛ばす長さ
-        std::string text;       // UTF-8。不正なら空
-        bool escape = false;    // 文字集合を切り替えるエスケープシーケンス。text は空
-    };
+    using Character = igusado::igusa::TextEncoding::Character;
     // 取り込んだテキストの offset から length バイトを text に置き換える (UTF-8)
     struct TextEdit
     {
@@ -67,7 +58,7 @@ public:
 
     const std::string &bytes() const { return m_bytes; }
     std::size_t size() const { return m_bytes.size(); }
-    const std::string &encoding() const { return m_encoding; }
+    const std::string &encoding() const { return m_encoding.name(); }
     // 先頭のバイトの、reader 全体の中での位置
     std::uint64_t address() const { return m_address; }
 
@@ -91,7 +82,7 @@ public:
     std::optional<Replacement> replacement(std::size_t begin, std::size_t end,
                                            std::string_view text) const;
     // 前の文字によって意味の変わる文字コードかどうか
-    bool isStateful() const;
+    bool isStateful() const { return m_encoding.isStateful(); }
 
     // 編集した部分を、元のテキストの編集に直す。位置の順。変わっていない文字は含まない。
     // 文字として不正なバイトがあれば nullopt を返し、invalidAt にその位置を入れる
@@ -112,33 +103,27 @@ private:
     };
     using Step = std::vector<Edit>;
 
-    // 文字の先頭の位置と、そこでの文字コードの状態 (ICharacterCodec を参照)
+    // 文字の先頭の位置と、そこでの文字コードの状態 (TextEncoding を参照)
     struct Place
     {
         std::size_t position = 0;
         int state = 0;
     };
 
-    HexDocument(std::string bytes, const std::string &encoding, int startState);
+    HexDocument(const igusado::igusa::TextEncoding &encoding,
+                igusado::igusa::TextEncoding::Range range);
 
-    // state は position での状態で、その文字の直後の状態になる
-    Character characterIn(std::string_view bytes, std::size_t position, int &state) const;
-    // 先頭から、UTF-8 で maxSize バイトを超えない所まで変換する。戻り値は変換したバイト数
-    std::size_t decode(std::string_view bytes, std::size_t maxSize, std::string &text,
-                       int &state) const;
-    // position を含む文字を探す。状態を持つ文字コードのときだけ使う
+    // position を含む文字を探す。状態は、状態を持つ文字コードのときだけ意味を持つ
     Place locate(std::size_t position) const;
     void updateChanges();
 
     std::uint64_t m_address = 0;
     std::string m_original;
     std::string m_bytes;
-    std::string m_encoding;
-    const igusado::igusa::ICharacterCodec *m_codec = nullptr; // UTF-8 なら nullptr
-    int m_startState = 0;                          // 先頭のバイトでの状態
+    igusado::igusa::TextEncoding m_encoding;
+    int m_startState = 0; // 先頭のバイトでの状態
     // 状態を持つ文字コードで、位置を探し始める所。一定の間隔で、必要になった所まで調べる
     mutable std::vector<Place> m_places;
-    std::size_t m_unit = 1;                        // UTF-16 は 2、UTF-32 は 4
     std::vector<Step> m_steps;
     std::size_t m_position = 0;
     std::vector<Change> m_changes;

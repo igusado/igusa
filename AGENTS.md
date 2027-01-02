@@ -132,6 +132,8 @@ editor->history().markSaved();
 
 `TextLoadOptions::fallbackEncoding` replaces Shift_JIS in the detection, and `TextLoadOptions::encoding` skips it. Characters that the encoding cannot represent make saving fail with `TextIoStatus::EncodeFailed`. They are never replaced silently.
 
+To look at the bytes of a text in an encoding one character at a time, as a hex editor does, use `TextEncoding` (`io/textencoding.h`). Loading and saving do not need it. `examples/common/hexdocument.cpp` shows how to use it.
+
 ### Edit from code
 
 ```cpp

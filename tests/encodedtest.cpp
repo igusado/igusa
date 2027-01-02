@@ -10,6 +10,7 @@
 #include <igusado/igusa/buffer/encodedmemorybuffer.h>
 #include <igusado/igusa/buffer/utf8memorybuffer.h>
 #include <igusado/igusa/editor/texteditorengine.h>
+#include <igusado/igusa/io/textencoding.h>
 #include <igusado/igusa/render/qttextrenderer.h>
 
 #include <QByteArray>
@@ -608,6 +609,94 @@ void testStatefulEdits(Tester &t)
     }
 }
 
+void testTextEncoding(Tester &t)
+{
+    CHECK(!TextEncoding::find("ISO-2022-KR") && !TextEncoding::find("no such encoding"));
+    const std::string text = "aソ日本\r\n語b\nｱ漢字 c";
+    std::mt19937 random(7);
+    for (const char *name : {"UTF-8", "UTF-16LE", "UTF-16BE", "UTF-32LE", "Shift_JIS", "EUC-JP",
+                             "ISO-2022-JP"}) {
+        const std::optional<TextEncoding> encoding = TextEncoding::find(name);
+        CHECK(encoding.has_value());
+        if (!encoding)
+            continue;
+        const bool stateful = encoding->isStateful();
+        CHECK(encoding->name() == name && stateful == (std::string(name) == "ISO-2022-JP"));
+        // ISO-2022-JP には半角カナがない
+        std::string source = text;
+        if (stateful)
+            source.erase(source.find("ｱ"), 3);
+
+        Utf8MemoryBuffer buffer;
+        buffer.assign(source);
+        const auto whole = encoding->encode(buffer, 0, buffer.size());
+        CHECK(whole && whole->address == 0 && whole->startState == 0);
+        if (!whole)
+            continue;
+        CHECK(whole->bytes == encode(name, source));
+        std::string decoded;
+        int state = 0;
+        CHECK(encoding->decode(whole->bytes, source.size(), decoded, state) == whole->bytes.size());
+        CHECK(decoded == source && state == 0);
+
+        // 途中だけを変換しても、全体を変換した結果の一部になる
+        const TextOffset from = 4;
+        const TextOffset to = buffer.offsetAt({1, 3});
+        const auto part = encoding->encode(buffer, from, to - from);
+        CHECK(part.has_value());
+        if (part) {
+            state = part->startState;
+            encoding->decode(part->bytes, source.size(), decoded, state);
+            CHECK(decoded == buffer.text(from, to - from));
+            CHECK(part->address > 0 && part->address < whole->bytes.size());
+        }
+
+        // テキストの変換。両端の状態をつなぐと、全体を変換した形になる
+        const std::optional<EncodedPart> japanese = encoding->encode("日本");
+        CHECK(japanese.has_value());
+        if (japanese) {
+            std::string bytes(encoding->switchState(0, japanese->startState));
+            bytes += japanese->bytes;
+            bytes += encoding->switchState(japanese->endState, 0);
+            buffer.assign("日本");
+            const auto expected = encoding->encode(buffer, 0, buffer.size());
+            CHECK(expected && bytes == expected->bytes);
+        }
+        CHECK(encoding->switchState(0, 0).empty());
+        const bool unicode = std::string(name).rfind("UTF", 0) == 0;
+        CHECK(encoding->encode("😀").has_value() == unicode);
+
+        // 文字の先頭。先頭から1文字ずつ進んだ結果と比べる。壊れたバイト列でも同じ
+        bool same = true;
+        for (int i = 0; i < 200; ++i) {
+            std::string bytes = whole->bytes + whole->bytes;
+            // 状態のない文字コードは近くだけを調べるので、正しいバイト列で比べる
+            for (int j = 0; stateful && j < i % 5; ++j)
+                bytes[random() % bytes.size()] = "\x1B$B(J\n!a\x80"[random() % 9];
+            std::size_t start = 0;
+            int expected = 0;
+            for (std::size_t position = 0; position < bytes.size(); ++position) {
+                int next = expected;
+                const std::size_t length = encoding->characterAt(bytes, start, next).length;
+                if (start + length <= position) {
+                    start += length;
+                    expected = next;
+                }
+                int found = 0;
+                same = same && encoding->characterStart(bytes, position, 0, found) == start
+                    && found == expected;
+            }
+        }
+        CHECK(same);
+        // 終わりより後ろを渡しても、範囲の外を読まない
+        state = 0;
+        CHECK(encoding->characterStart(whole->bytes, whole->bytes.size() + 9, 0, state)
+              == whole->bytes.size());
+        state = 0;
+        CHECK(encoding->characterAt(whole->bytes, whole->bytes.size() + 9, state).text.empty());
+    }
+}
+
 } // namespace
 
 void testEncoded(Tester &t)
@@ -629,6 +718,7 @@ void testEncoded(Tester &t)
     testStatefulCodec(t);
     testStatefulBuffer(t);
     testStatefulEdits(t);
+    testTextEncoding(t);
 }
 
 void measureEncoded(Tester &t)
