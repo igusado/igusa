@@ -255,10 +255,15 @@ void testTabKey(Tester &t)
     e.resize(500, 300);
     Driver d(e);
     RenderOptions options = e.renderOptions();
-    // 桁数で確かめるので、等幅のフォントを使う。MS Gothic の全角は、半角2つ分の幅
-    options.font = QFontDatabase::hasFamily(QStringLiteral("MS Gothic"))
-        ? QFont(QStringLiteral("MS Gothic"), 12)
-        : QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    // 桁数で確かめるので、等幅のフォントを使う。MS Gothic の全角は、半角2つ分の幅。
+    // macOS の offscreen では、FixedFont が等幅にならないので、Menlo を使う
+    options.font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    for (const QString &family : {QStringLiteral("MS Gothic"), QStringLiteral("Menlo")}) {
+        if (QFontDatabase::hasFamily(family)) {
+            options.font = QFont(family, 12);
+            break;
+        }
+    }
     options.tabColumns = 4;
     e.setRenderOptions(options);
     const auto tabAt = [&](const std::string &text, TextSelection selection) {

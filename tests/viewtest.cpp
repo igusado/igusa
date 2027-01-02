@@ -284,8 +284,8 @@ void testRowHeight(Tester &t)
 #else
     constexpr double minimumSize = 11;
 #endif
-    // 既定のフォント
-    CHECK(QFontInfo(renderer.options().font).pointSizeF() >= minimumSize - 0.1);
+    // 既定のフォント。Qt が大きさをピクセル単位に丸めるので、96 dpi で半ピクセル分の誤差を認める
+    CHECK(QFontInfo(renderer.options().font).pointSizeF() >= minimumSize - 0.4);
     for (const char *family : {"Consolas", "Arial", "Times New Roman", "Lucida Console",
                                "Meiryo"}) {
         RenderOptions options = renderer.options();
