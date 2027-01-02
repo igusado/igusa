@@ -28,8 +28,8 @@ jobs:
         include:
           - { name: Windows, os: windows-2022, qt: 6.10.3 }
           - { name: Linux, os: ubuntu-24.04, qt: 6.12.1 }
-          # Apple シリコンの macos-15 は、混雑で割り当てられないことが続いたため、Intel の方を使う
-          - { name: macOS, os: macos-15-intel, qt: 6.12.1 }
+          # macos-15 は Apple シリコン。混雑で割り当てられないときは、Intel の macos-15-intel を使える
+          - { name: macOS, os: macos-15, qt: 6.12.1 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
