@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026-2027 Igusado
+#
+# Windows・Linux・macOS で、ビルドと自己テストを行う
+name: CI
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+  workflow_dispatch: # GitHub の画面から手動で実行する
+
+permissions:
+  contents: read
+
+# 同じブランチに続けてプッシュしたら、古い方の実行をやめる
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false # 1つの環境で失敗しても、ほかの環境の結果を確かめる
+      matrix:
+        # Qt 6.11 以降の Windows 版は配布の構成が変わり、install-qt-action (aqtinstall 3.3) では入れられない
+        include:
+          - { name: Windows, os: windows-2022, qt: 6.10.3 }
+          - { name: Linux, os: ubuntu-24.04, qt: 6.12.1 }
+          - { name: macOS, os: macos-15, qt: 6.12.1 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 4
+    steps:
+      # 外部のアクションは、内容が変わらないようにコミットで指定する
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # xkbcommon は GuiPrivate に、フォントは表示のテストに必要
+      - name: Install packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl-dev libxkbcommon-dev fontconfig fonts-liberation fonts-noto-cjk
+
+      # Qt を入れるツールが使う。3.15 には、ビルド済みのパッケージがそろっていない
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.14"
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: ${{ matrix.qt }}
+          setup-python: false
+          cache: true
+
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        env:
+          CL: /MP
+        run: |
+          set "QT_DIR=%QT_ROOT_DIR%"
+          call build_release.bat
+
+      - name: Build (Linux, macOS)
+        if: runner.os != 'Windows'
+        run: QT_DIR="$QT_ROOT_DIR" sh ./build_release.sh
+
+      # Windows の offscreen では Qt がフォントを使えないので、通常の画面ですべてを試し、
+      # offscreen のときだけ試す内容のある項目を、もう一度実行する
+      - name: Test (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: build\Release\text_editor_test.exe
+
+      - name: Test offscreen (Windows)
+        if: runner.os == 'Windows' && !cancelled()
+        shell: cmd
+        run: |
+          set "QT_QPA_PLATFORM=offscreen"
+          set "QT_QPA_PLATFORM_PLUGIN_PATH=%QT_ROOT_DIR%\plugins\platforms"
+          set "failed="
+          for %%i in (input objects apps) do build\Release\text_editor_test.exe %%i || set "failed=1"
+          if defined failed exit /b 1
+
+      - name: Test (Linux)
+        if: runner.os == 'Linux'
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ./build/Release/text_editor_test
+
+      - name: Test (macOS)
+        if: runner.os == 'macOS'
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ./build/Release/text_editor_test.app/Contents/MacOS/text_editor_test
