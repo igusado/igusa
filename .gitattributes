@@ -1,0 +1,2 @@
+# シェルスクリプトは、Windows で取得しても LF のままにする
+*.sh text eol=lf

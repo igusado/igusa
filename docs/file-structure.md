@@ -31,7 +31,7 @@ igusa/
 │   ├─ guide.md           設計の考え方、概要、使い方
 │   ├─ file-structure.md  この文書
 │   └─ images/            文書で使う画像
-├─ .github/workflows/     CI (Windows・Linux・macOS でのビルドと自己テスト)
+├─ .github/               CI (Windows・Linux・macOS でのビルドと自己テスト)
 ├─ CMakeLists.txt         ビルドの定義
 ├─ build_*.bat / .sh      ビルド (debug / release)
 ├─ clean_*.bat / .sh      ビルドしたものの削除 (debug / release)

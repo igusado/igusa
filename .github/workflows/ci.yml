@@ -75,27 +75,30 @@ jobs:
       # offscreen のときだけ試す内容のある項目を、もう一度実行する
       - name: Test (Windows)
         if: runner.os == 'Windows'
-        shell: cmd
-        run: build\Release\text_editor_test.exe
+        shell: bash
+        run: bash .github/run-tests.sh build/Release/text_editor_test.exe
 
       - name: Test offscreen (Windows)
         if: runner.os == 'Windows' && !cancelled()
-        shell: cmd
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: |
-          set "QT_QPA_PLATFORM=offscreen"
-          set "QT_QPA_PLATFORM_PLUGIN_PATH=%QT_ROOT_DIR%\plugins\platforms"
-          set "failed="
-          for %%i in (input objects apps) do build\Release\text_editor_test.exe %%i || set "failed=1"
-          if defined failed exit /b 1
+          export QT_QPA_PLATFORM_PLUGIN_PATH="$QT_ROOT_DIR/plugins/platforms"
+          failed=0
+          for item in input objects apps; do
+            bash .github/run-tests.sh build/Release/text_editor_test.exe "$item" || failed=1
+          done
+          exit "$failed"
 
       - name: Test (Linux)
         if: runner.os == 'Linux'
         env:
           QT_QPA_PLATFORM: offscreen
-        run: ./build/Release/text_editor_test
+        run: bash .github/run-tests.sh ./build/Release/text_editor_test
 
       - name: Test (macOS)
         if: runner.os == 'macOS'
         env:
           QT_QPA_PLATFORM: offscreen
-        run: ./build/Release/text_editor_test.app/Contents/MacOS/text_editor_test
+        run: bash .github/run-tests.sh ./build/Release/text_editor_test.app/Contents/MacOS/text_editor_test

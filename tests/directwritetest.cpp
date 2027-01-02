@@ -101,7 +101,20 @@ void testMetrics(Tester &t)
     if (!direct)
         return;
     const auto near = [](double a, double b, double limit) { return std::abs(a - b) <= limit; };
-    CHECK(!canCompareWithQt() || near(qt.rowHeight(), direct->rowHeight(), 2)); // 既定のフォント
+    // Qt で使われるフォント。失敗の原因を調べるために表示する
+    const auto qtFonts = [&qt] {
+        const QFont &font = qt.options().font;
+        return "  Qt: " + usedFonts(QStringLiteral("a"), font) + ", "
+            + usedFonts(QStringLiteral("あ"), font) + ", " + usedFonts(QStringLiteral("漢"), font)
+            + "\n";
+    };
+    const bool sameDefault
+        = !canCompareWithQt() || near(qt.rowHeight(), direct->rowHeight(), 2);
+    if (!sameDefault) {
+        t.result.log += "default: " + std::to_string(qt.rowHeight()) + " / "
+            + std::to_string(direct->rowHeight()) + "\n" + qtFonts();
+    }
+    CHECK(sameDefault); // 既定のフォント
     for (const char *family : {"Consolas", "Arial", "Meiryo", "Yu Gothic UI", "MS Gothic",
                                "Yu Gothic UI Semibold", "ＭＳ ゴシック"}) {
         const RenderOptions options = plainOptions(QFont(QString::fromUtf8(family), 11));
@@ -115,7 +128,7 @@ void testMetrics(Tester &t)
         if (!same) {
             t.result.log += std::string(family) + ": " + std::to_string(qt.rowHeight()) + " / "
                 + std::to_string(direct->rowHeight()) + ", " + std::to_string(a) + " / "
-                + std::to_string(b) + "\n";
+                + std::to_string(b) + "\n" + qtFonts();
         }
         CHECK(same); // Qt は幅をピクセルに丸めることがある
         // 描いた文字の右端は、測った幅と合う

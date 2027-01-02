@@ -4,6 +4,9 @@
 
 #include "selftest.h"
 
+#include <QFont>
+#include <QString>
+
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -44,6 +47,10 @@ private:
 };
 
 #define CHECK(...) t.check((__VA_ARGS__), #__VA_ARGS__, __FILE__, __LINE__)
+
+// selftest.cpp
+// font を指定したときに、text を描くのに実際に使われるフォントの名前。失敗の原因を調べるために表示する
+std::string usedFonts(const QString &text, const QFont &font);
 
 // viewtest.cpp
 void testWrap(Tester &t);

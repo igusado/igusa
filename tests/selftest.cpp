@@ -13,7 +13,16 @@
 
 #include <QByteArray>
 #include <QFile>
+#include <QFontDatabase>
+#include <QFontInfo>
+#include <QGlyphRun>
+#include <QGuiApplication>
+#include <QLocale>
+#include <QRawFont>
+#include <QStringList>
+#include <QSysInfo>
 #include <QTemporaryDir>
+#include <QTextLayout>
 
 #include <algorithm>
 #include <atomic>
@@ -483,7 +492,33 @@ void measure(Tester &t)
     t.result.log += "100000 random line lookups + inserts: " + ms(start) + " ms\n";
 }
 
+// 結果が環境によって違うときに、原因を調べるための情報
+std::string environment()
+{
+    const QFont fixed = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    const QString text = QStringLiteral("Qt %1, %2, %3, %4, fixed font: %5")
+                             .arg(QString::fromLatin1(qVersion()), QSysInfo::prettyProductName(),
+                                  QGuiApplication::platformName(), QLocale::system().name(),
+                                  QFontInfo(fixed).family());
+    return text.toStdString() + "\n";
+}
+
 } // namespace
+
+std::string usedFonts(const QString &text, const QFont &font)
+{
+    QTextLayout layout(text, font);
+    layout.beginLayout();
+    layout.createLine();
+    layout.endLayout();
+    QStringList names;
+    for (const QGlyphRun &run : layout.glyphRuns()) {
+        const QString name = run.rawFont().familyName();
+        if (!names.contains(name))
+            names << name;
+    }
+    return names.join(QStringLiteral(" + ")).toStdString();
+}
 
 SelfTestResult runSelfTest(const std::string &name)
 {
@@ -518,6 +553,7 @@ SelfTestResult runSelfTest(const std::string &name)
           measureEncoded, measureMapped}},
     };
     Tester t;
+    t.result.log += environment();
     bool found = false;
     for (const auto &test : tests) {
         if (!name.empty() && name != test.first)

@@ -174,6 +174,24 @@ void testAdvances(Tester &t)
             if (!close) {
                 t.result.log += std::string(family) + " \"" + text + "\": " + std::to_string(sum)
                     + " / " + std::to_string(whole) + "\n";
+                // どの文字で差が出たか。1文字だけの幅と、まとめたときの幅を比べる
+                QTextLayout layout(toQString(text), font);
+                layout.beginLayout();
+                const QTextLine line = layout.createLine();
+                layout.endLayout();
+                const std::string_view all(text);
+                for (std::size_t at = 0; at < all.size();) {
+                    const TextCluster cluster = nextCluster(all, at);
+                    const std::string_view part = all.substr(at, cluster.length);
+                    const int begin = static_cast<int>(toQString(all.substr(0, at)).size());
+                    const int end = begin + static_cast<int>(toQString(part).size());
+                    t.result.log += "  \"" + std::string(part) + "\": "
+                        + std::to_string(renderer.advance(part, cluster.codepoint)) + " / "
+                        + std::to_string(line.cursorToX(end) - line.cursorToX(begin)) + ", "
+                        + usedFonts(toQString(part), font) + "\n";
+                    at += cluster.length;
+                }
+                t.result.log += "  all: " + usedFonts(toQString(text), font) + "\n";
             }
             CHECK(close);
         }
@@ -755,6 +773,11 @@ void testGuides(Tester &t)
     options.wrapGuideUnit = GuideUnit::FullWidthCharacters;
     set();
     const double wide = renderer.advance("\u3000", 0x3000);
+    if (wide <= space * 1.2) {
+        t.result.log += "U+3000: " + std::to_string(wide) + " ("
+            + usedFonts(QStringLiteral("\u3000"), options.font) + "), space: "
+            + std::to_string(space) + " (" + usedFonts(QStringLiteral(" "), options.font) + ")\n";
+    }
     CHECK(wide > space * 1.2);
     CHECK(colorAt(grab(), wide * 10, 0.5) == red && colorAt(grab(), space * 10, 0.5) != red);
     options.wrapGuideUnit = GuideUnit::Pixels;
