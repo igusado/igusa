@@ -11,6 +11,7 @@
 
 #include <QGuiApplication>
 #include <QImage>
+#include <QLocale>
 #include <QPainter>
 #include <QPixmap>
 
@@ -26,6 +27,13 @@ namespace {
 bool canCompareWithQt()
 {
     return QGuiApplication::platformName() == QLatin1String("windows");
+}
+
+// 行の高さを Qt と比べられるかどうか。日本語の環境でなければ、日本語を補うフォントが Qt と違ったり、
+// 日本語のフォント名を Qt が認識しなかったりする
+bool canCompareMetricsWithQt()
+{
+    return canCompareWithQt() && QLocale::system().language() == QLocale::Japanese;
 }
 
 bool isColorful(QRgb pixel)
@@ -109,7 +117,7 @@ void testMetrics(Tester &t)
             + "\n";
     };
     const bool sameDefault
-        = !canCompareWithQt() || near(qt.rowHeight(), direct->rowHeight(), 2);
+        = !canCompareMetricsWithQt() || near(qt.rowHeight(), direct->rowHeight(), 2);
     if (!sameDefault) {
         t.result.log += "default: " + std::to_string(qt.rowHeight()) + " / "
             + std::to_string(direct->rowHeight()) + "\n" + qtFonts();
@@ -123,7 +131,7 @@ void testMetrics(Tester &t)
         const std::string text = "The quick brown fox 0123";
         const double a = RowMeasurer(qt).width(text);
         const double b = RowMeasurer(*direct).width(text);
-        const bool same = !canCompareWithQt()
+        const bool same = !canCompareMetricsWithQt()
             || (near(qt.rowHeight(), direct->rowHeight(), 2) && near(a, b, a * 0.1));
         if (!same) {
             t.result.log += std::string(family) + ": " + std::to_string(qt.rowHeight()) + " / "

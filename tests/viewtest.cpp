@@ -16,6 +16,7 @@
 #include <QImage>
 #include <QInputMethodEvent>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QScrollBar>
@@ -151,7 +152,8 @@ void testIncrementalWrap(Tester &t)
     CHECK(characters.rowCount() == 2 && characters.rowAt(1).start == 2);
 }
 
-// 1文字ずつの幅の合計が、まとめて描いたときの幅と合うこと
+// 1文字ずつの幅の合計が、まとめて描いたときの幅と合うこと。QtTextRenderer は、欧文とほかの文字の
+// 境目で区切って描く
 void testAdvances(Tester &t)
 {
     for (const char *family : {"", "Consolas", "Arial", "Meiryo", "Yu Gothic UI"}) {
@@ -169,7 +171,21 @@ void testAdvances(Tester &t)
         for (const char *text : {"AVATAR office fi ffl -> != WAVE.", "日本語のテキスト、混在abc。",
                                  "👨‍👩‍👧 か\xE3\x82\x99 e\xCC\x81"}) {
             const double sum = RowMeasurer(renderer).width(text);
-            const double whole = QFontMetricsF(font).horizontalAdvance(toQString(text));
+            const std::string_view all(text);
+            const QFontMetricsF metrics(font);
+            double whole = 0;
+            std::size_t begin = 0;
+            bool latin = false;
+            for (std::size_t at = 0; at < all.size();) {
+                const TextCluster cluster = nextCluster(all, at);
+                if (at > begin && (cluster.codepoint < 0x250) != latin) {
+                    whole += metrics.horizontalAdvance(toQString(all.substr(begin, at - begin)));
+                    begin = at;
+                }
+                latin = cluster.codepoint < 0x250;
+                at += cluster.length;
+            }
+            whole += metrics.horizontalAdvance(toQString(all.substr(begin)));
             const bool close = std::abs(sum - whole) < 1.5;
             if (!close) {
                 t.result.log += std::string(family) + " \"" + text + "\": " + std::to_string(sum)
@@ -179,19 +195,70 @@ void testAdvances(Tester &t)
                 layout.beginLayout();
                 const QTextLine line = layout.createLine();
                 layout.endLayout();
-                const std::string_view all(text);
                 for (std::size_t at = 0; at < all.size();) {
                     const TextCluster cluster = nextCluster(all, at);
                     const std::string_view part = all.substr(at, cluster.length);
-                    const int begin = static_cast<int>(toQString(all.substr(0, at)).size());
-                    const int end = begin + static_cast<int>(toQString(part).size());
+                    const int first = static_cast<int>(toQString(all.substr(0, at)).size());
+                    const int last = first + static_cast<int>(toQString(part).size());
                     t.result.log += "  \"" + std::string(part) + "\": "
                         + std::to_string(renderer.advance(part, cluster.codepoint)) + " / "
-                        + std::to_string(line.cursorToX(end) - line.cursorToX(begin)) + ", "
+                        + std::to_string(line.cursorToX(last) - line.cursorToX(first)) + ", "
                         + usedFonts(toQString(part), font) + "\n";
                     at += cluster.length;
                 }
                 t.result.log += "  all: " + usedFonts(toQString(text), font) + "\n";
+            }
+            CHECK(close);
+        }
+    }
+}
+
+// 欧文と日本語の混ざった行でも、文字が測った位置に描かれること
+void testDrawnPositions(Tester &t)
+{
+    for (const char *family : {"", "Consolas", "Arial", "Courier New"}) {
+        QtTextRenderer renderer;
+        RenderOptions options = renderer.options();
+        if (*family)
+            options.font = QFont(QString::fromLatin1(family), 11);
+        options.showLineNumbers = false;
+        options.textColor = Qt::black;
+        options.backgroundColor = Qt::white;
+        renderer.setOptions(options);
+        // 最後の文字の右端
+        const auto right = [&](const std::string &text) {
+            Utf8MemoryBuffer buffer;
+            buffer.assign(text);
+            RenderScene scene;
+            scene.reader = &buffer;
+            scene.size = QSizeF(600, 40);
+            RenderRow row;
+            row.row = {0, 0, buffer.size(), true, true};
+            row.height = renderer.rowHeight();
+            row.ascent = renderer.rowAscent();
+            scene.rows.push_back(row);
+            QImage image(600, 40, QImage::Format_RGB32);
+            image.fill(Qt::white);
+            QPainter painter(&image);
+            renderer.paint(painter, scene);
+            painter.end();
+            for (int x = image.width() - 1; x >= 0; --x) {
+                for (int y = 0; y < image.height(); ++y) {
+                    if (qGray(image.pixel(x, y)) < 128)
+                        return x;
+                }
+            }
+            return -1;
+        };
+        const int single = right("H");
+        CHECK(single > 0);
+        for (const std::string prefix : {"日 本 語 と 空 白 の 行 ", "第1章 2027年1月2日 の 記録 abc "}) {
+            const double expected = single + RowMeasurer(renderer).width(prefix);
+            const int actual = right(prefix + "H");
+            const bool close = std::abs(actual - expected) <= 2;
+            if (!close) {
+                t.result.log += std::string(family) + " \"" + prefix + "\": "
+                    + std::to_string(actual) + " / " + std::to_string(expected) + "\n";
             }
             CHECK(close);
         }
@@ -773,13 +840,10 @@ void testGuides(Tester &t)
     options.wrapGuideUnit = GuideUnit::FullWidthCharacters;
     set();
     const double wide = renderer.advance("\u3000", 0x3000);
-    if (wide <= space * 1.2) {
-        t.result.log += "U+3000: " + std::to_string(wide) + " ("
-            + usedFonts(QStringLiteral("\u3000"), options.font) + "), space: "
-            + std::to_string(space) + " (" + usedFonts(QStringLiteral(" "), options.font) + ")\n";
-    }
-    CHECK(wide > space * 1.2);
-    CHECK(colorAt(grab(), wide * 10, 0.5) == red && colorAt(grab(), space * 10, 0.5) != red);
+    CHECK(colorAt(grab(), wide * 10, 0.5) == red);
+    // 日本語を補うフォントによっては、半角の空白とほとんど同じ幅になる
+    if (std::abs(wide - space) * 10 > 3)
+        CHECK(colorAt(grab(), space * 10, 0.5) != red);
     options.wrapGuideUnit = GuideUnit::Pixels;
     options.wrapGuidePixels = 123;
     set();
@@ -891,6 +955,7 @@ void testWrap(Tester &t)
 void testView(Tester &t)
 {
     testAdvances(t);
+    testDrawnPositions(t);
     testRowHeight(t);
     testWidget(t);
     testMarks(t);

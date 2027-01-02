@@ -83,6 +83,7 @@ void QtTextRenderer::drawText(QPainter &painter, const std::vector<TextLayer> &l
         const TextItem *first = nullptr;
         const FontSet *fonts = nullptr;
         double endX = 0;
+        bool latin = false;
         int clusters = 0;
         const auto flush = [&] {
             if (!run.isEmpty()) {
@@ -94,16 +95,20 @@ void QtTextRenderer::drawText(QPainter &painter, const std::vector<TextLayer> &l
             clusters = 0;
         };
         for (const TextItem &item : layer.items) {
-            // 幅の誤差がたまらないように、長く続くときは区切る
+            // 空白や数字は、日本語などと続けて描くと、そのフォントで描かれて幅が変わることがある。
+            // 1文字ずつ測った幅と合うように、欧文とほかの文字の境目で区切る
+            const bool itemLatin = item.codepoint < 0x250;
+            // 幅の誤差がたまらないように、長く続くときも区切る
             if (!run.isEmpty()
                 && (item.color != first->color || item.face != first->face
                     || item.scale != first->scale || item.baseline != first->baseline
-                    || std::abs(item.x - endX) > 0.001
+                    || itemLatin != latin || std::abs(item.x - endX) > 0.001
                     || clusters >= (fonts->sameWidth[item.face] ? 64 : 1))) {
                 flush();
             }
             if (run.isEmpty()) {
                 first = &item;
+                latin = itemLatin;
                 fonts = &fontSet(item.scale);
             }
             run += displayText(item.cluster, item.codepoint);
